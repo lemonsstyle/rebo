@@ -1,3 +1,22 @@
+:root {
+  /* Motion palette: one standard ease, three duration tiers, and the signature
+     layout-dim pair. Zero-elasticity throughout (reading-tool personality). */
+  --weibo-motion-ease: cubic-bezier(.2, .8, .2, 1);
+  --weibo-motion-dim-out: cubic-bezier(.22, .61, .36, 1);
+  --weibo-motion-dim-in: cubic-bezier(.16, 1, .3, 1);
+  --weibo-duration-fast: 150ms;
+  --weibo-duration-medium: 220ms;
+  --weibo-duration-slow: 360ms;
+  --weibo-duration-dim-out: 320ms;
+  --weibo-duration-dim-in: 440ms;
+  /* Semantic colors: accent carries brand/selection, danger is reserved for
+     error states so failures never read as decoration (VIS-001). */
+  --weibo-color-accent: #ff8200;
+  --weibo-color-accent-strong: #d96200;
+  --weibo-color-danger: #d70015;
+  --weibo-color-danger-dark: #ff6961;
+}
+
 #weibo-grid-reader-root {
   color: #252525;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -16,7 +35,7 @@
 
 #weibo-grid-reader-root.weibo-grid-reader--transitioning .weibo-grid-reader__drawer,
 #weibo-grid-reader-root.weibo-grid-reader--transitioning .weibo-grid-reader__button {
-  transition-duration: 320ms;
+  transition-duration: var(--weibo-duration-dim-out);
 }
 
 .weibo-grid-reader__backdrop {
@@ -45,7 +64,7 @@
   justify-content: center;
   padding: 0;
   transform: none;
-  transition: background 160ms ease, transform 160ms ease;
+  transition: background var(--weibo-duration-fast) var(--weibo-motion-ease), transform var(--weibo-duration-fast) var(--weibo-motion-ease);
   width: 46px;
 }
 
@@ -76,7 +95,7 @@
   right: auto;
   top: auto;
   transform: translateX(-120%);
-  transition: transform 220ms ease;
+  transition: transform var(--weibo-duration-medium) var(--weibo-motion-ease);
   visibility: hidden;
   width: 280px;
   z-index: 1;
@@ -100,7 +119,7 @@
 }
 
 .weibo-grid-reader__title-brand {
-  color: #ff8200;
+  color: var(--weibo-color-accent);
 }
 
 .weibo-grid-reader__header h2 {
@@ -184,7 +203,7 @@
   cursor: pointer;
   inset: 1px 0;
   position: absolute;
-  transition: background 160ms ease;
+  transition: background var(--weibo-duration-fast) var(--weibo-motion-ease);
 }
 
 .weibo-grid-reader__switch-track::after {
@@ -196,12 +215,12 @@
   left: 2px;
   position: absolute;
   top: 1px;
-  transition: transform 160ms ease;
+  transition: transform var(--weibo-duration-fast) var(--weibo-motion-ease);
   width: 20px;
 }
 
 .weibo-grid-reader__switch input:checked + .weibo-grid-reader__switch-track {
-  background: #ff8200;
+  background: var(--weibo-color-accent);
 }
 
 .weibo-grid-reader__switch input:checked + .weibo-grid-reader__switch-track::after {
@@ -235,7 +254,7 @@ html.weibo-grid-reader-layout-transitioning .weibo-grid-reader__switch input:dis
   appearance: none;
   background: linear-gradient(
     90deg,
-    #ff8200 0 var(--weibo-grid-reader-density-progress, 0%),
+    var(--weibo-color-accent) 0 var(--weibo-grid-reader-density-progress, 0%),
     #f1d3b3 var(--weibo-grid-reader-density-progress, 0%) 100%
   );
   border-radius: 999px;
@@ -254,7 +273,7 @@ html.weibo-grid-reader-layout-transitioning .weibo-grid-reader__switch input:dis
 .weibo-grid-reader__density-slider::-webkit-slider-thumb {
   appearance: none;
   background: #fff;
-  border: 3px solid #ff8200;
+  border: 3px solid var(--weibo-color-accent);
   border-radius: 50%;
   box-shadow: 0 1px 5px rgb(150 67 0 / 25%);
   cursor: pointer;
@@ -270,14 +289,14 @@ html.weibo-grid-reader-layout-transitioning .weibo-grid-reader__switch input:dis
 }
 
 .weibo-grid-reader__density-slider::-moz-range-progress {
-  background: #ff8200;
+  background: var(--weibo-color-accent);
   border-radius: 999px;
   height: 5px;
 }
 
 .weibo-grid-reader__density-slider::-moz-range-thumb {
   background: #fff;
-  border: 3px solid #ff8200;
+  border: 3px solid var(--weibo-color-accent);
   border-radius: 50%;
   box-shadow: 0 1px 5px rgb(150 67 0 / 25%);
   height: 11px;
@@ -308,8 +327,20 @@ html.weibo-grid-reader-layout-transitioning .weibo-grid-reader__density-slider:d
 }
 
 .weibo-grid-reader__density-label--active {
-  color: #d96200;
+  color: var(--weibo-color-accent-strong);
   font-weight: 700;
+}
+
+.weibo-grid-reader__density-labels [data-density-label] {
+  cursor: pointer;
+}
+
+.weibo-grid-reader__density-labels [data-density-label]:hover:not(.weibo-grid-reader__density-label--active):not(.weibo-grid-reader__density-label--disabled) {
+  color: var(--weibo-color-accent-strong);
+}
+
+.weibo-grid-reader__density-labels .weibo-grid-reader__density-label--disabled {
+  cursor: default;
 }
 
 html.weibo-grid-reader-active {
@@ -372,12 +403,12 @@ html.weibo-grid-reader-layout-transitioning .wbpro-side {
 
 html.weibo-grid-reader-layout-transition-out .weibo-grid-reader-feed-shell,
 html.weibo-grid-reader-layout-transition-out .wbpro-side {
-  animation: weibo-grid-reader-layout-dim-out 320ms cubic-bezier(.22, .61, .36, 1) both;
+  animation: weibo-grid-reader-layout-dim-out var(--weibo-duration-dim-out) var(--weibo-motion-dim-out) both;
 }
 
 html.weibo-grid-reader-layout-transition-in .weibo-grid-reader-feed-shell,
 html.weibo-grid-reader-layout-transition-in .wbpro-side {
-  animation: weibo-grid-reader-layout-dim-in 440ms cubic-bezier(.16, 1, .3, 1) both;
+  animation: weibo-grid-reader-layout-dim-in var(--weibo-duration-dim-in) var(--weibo-motion-dim-in) both;
 }
 
 @keyframes weibo-grid-reader-layout-dim-out {
@@ -472,7 +503,7 @@ html.weibo-grid-reader-active footer {
     var(--weibo-grid-reader-card-y, 0px),
     0
   );
-  transition: box-shadow 150ms ease;
+  transition: box-shadow var(--weibo-duration-fast) var(--weibo-motion-ease);
 }
 
 .weibo-grid-reader__card:hover {
@@ -519,6 +550,41 @@ html.weibo-grid-reader-image-preview-open {
   overflow: hidden;
   position: fixed;
   width: min(var(--weibo-grid-detail-width), calc(100vw - 28px));
+}
+
+.weibo-grid-reader__detail-close {
+  align-items: center;
+  background: rgb(0 0 0 / 45%);
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  font-size: 20px;
+  height: 32px;
+  justify-content: center;
+  line-height: 1;
+  padding: 0 0 2px;
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  width: 32px;
+  z-index: 4;
+}
+
+.weibo-grid-reader__detail-close:hover {
+  background: rgb(0 0 0 / 62%);
+}
+
+.weibo-grid-reader__detail-close:focus-visible {
+  outline: 3px solid rgb(0 122 255 / 60%);
+  outline-offset: 2px;
+}
+
+/* Two-column details: anchor the close control to the main column's top-right
+   so it never sits on the comment-context tabs in the side column. */
+.weibo-grid-reader__detail-dialog:not(.weibo-grid-reader__detail-dialog--text-only) .weibo-grid-reader__detail-close {
+  right: calc(var(--weibo-grid-detail-side-width) + 10px);
 }
 
 .weibo-grid-reader__detail-dialog[data-weibo-grid-density-columns="2"] {
@@ -788,7 +854,7 @@ html.weibo-grid-reader-image-preview-open {
 
 .weibo-grid-reader__detail-thumbnail:hover,
 .weibo-grid-reader__detail-thumbnail--active {
-  border-color: #ff8200;
+  border-color: var(--weibo-color-accent);
 }
 
 .weibo-grid-reader__detail-thumbnail img {
@@ -855,7 +921,7 @@ html.weibo-grid-reader-image-preview-open {
 }
 
 .weibo-grid-reader__article-content span {
-  color: #ff8200;
+  color: var(--weibo-color-accent);
   font-size: 11px;
 }
 
@@ -924,7 +990,7 @@ html.weibo-grid-reader-image-preview-open {
   line-height: 1;
   min-width: 0;
   padding: 7px 11px;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  transition: background-color var(--weibo-duration-fast) var(--weibo-motion-ease), border-color var(--weibo-duration-fast) var(--weibo-motion-ease), color var(--weibo-duration-fast) var(--weibo-motion-ease);
 }
 
 .weibo-grid-reader__detail-action {
@@ -1189,6 +1255,10 @@ html.weibo-grid-reader-image-preview-open {
   position: fixed;
   width: min(248px, calc(100vw - 24px));
   z-index: 20;
+}
+
+.weibo-grid-reader__comment-emoji-panel:not([hidden]) {
+  animation: weibo-grid-reader-emoji-in var(--weibo-duration-fast) var(--weibo-motion-ease) backwards;
 }
 
 .weibo-grid-reader__comment-emoji-panel[hidden] {
@@ -1519,7 +1589,7 @@ html.weibo-grid-reader-image-preview-open {
   padding: 0;
   pointer-events: none;
   position: relative;
-  transition: background-color 0.15s ease-out, opacity 0.15s ease-out;
+  transition: background-color var(--weibo-duration-fast) var(--weibo-motion-ease), opacity var(--weibo-duration-fast) var(--weibo-motion-ease);
   width: 28px;
 }
 
@@ -1751,7 +1821,7 @@ html.weibo-grid-reader-image-preview-open {
   opacity: 0;
   touch-action: none;
   transform-origin: center;
-  transition: opacity 120ms ease, transform 120ms ease;
+  transition: opacity var(--weibo-duration-fast) var(--weibo-motion-ease), transform var(--weibo-duration-fast) var(--weibo-motion-ease);
   user-select: none;
   will-change: transform;
 }
@@ -1805,7 +1875,7 @@ html.weibo-grid-reader-image-preview-open {
   position: absolute;
   right: max(20px, env(safe-area-inset-right));
   top: max(20px, env(safe-area-inset-top));
-  transition: background 120ms ease, transform 120ms ease;
+  transition: background var(--weibo-duration-fast) var(--weibo-motion-ease), transform var(--weibo-duration-fast) var(--weibo-motion-ease);
   width: 40px;
   z-index: 1;
 }
@@ -1982,10 +2052,10 @@ html.weibo-grid-reader-image-preview-open {
 }
 
 .weibo-grid-reader__comment-retry {
-  background: #fff8f1;
-  border: 1px solid #efc9a8;
+  background: #fff1f0;
+  border: 1px solid #f3c4c2;
   border-radius: 999px;
-  color: #a4552f;
+  color: var(--weibo-color-danger);
   cursor: pointer;
   font: inherit;
   font-size: 11px;
@@ -1995,13 +2065,13 @@ html.weibo-grid-reader-image-preview-open {
 
 .weibo-grid-reader__comment-retry:hover,
 .weibo-grid-reader__comment-retry:focus-visible {
-  background: #fff0e3;
-  border-color: #dfa97d;
-  color: #8d3f20;
+  background: #ffe3e1;
+  border-color: #eda9a6;
+  color: var(--weibo-color-danger);
 }
 
 .weibo-grid-reader__comment-retry:focus-visible {
-  outline: 2px solid rgb(180 81 0 / 30%);
+  outline: 2px solid rgb(215 0 21 / 30%);
   outline-offset: 2px;
 }
 
@@ -2024,9 +2094,16 @@ html.weibo-grid-reader-image-preview-open {
 
 .weibo-grid-reader__card-header {
   align-items: center;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
   display: flex;
+  font: inherit;
   gap: 10px;
   min-width: 0;
+  padding: 0;
+  text-align: left;
 }
 
 .weibo-grid-reader__avatar {
@@ -2235,7 +2312,7 @@ html.weibo-grid-reader-image-preview-open {
   min-height: 0;
   min-width: 0;
   object-fit: contain;
-  transition: transform 200ms ease;
+  transition: transform var(--weibo-duration-medium) var(--weibo-motion-ease);
   width: 100%;
 }
 
@@ -2377,7 +2454,7 @@ html.weibo-grid-reader-image-preview-open {
   min-height: 32px;
   min-width: 0;
   padding: 4px;
-  transition: background-color 150ms ease, color 150ms ease;
+  transition: background-color var(--weibo-duration-fast) var(--weibo-motion-ease), color var(--weibo-duration-fast) var(--weibo-motion-ease);
 }
 
 .weibo-grid-reader__card-action-icon {
@@ -2552,7 +2629,7 @@ html.weibo-grid-reader-image-preview-open {
 }
 
 .weibo-grid-reader__load-status[data-state="error"] {
-  color: #b45100;
+  color: var(--weibo-color-danger);
 }
 
 html.weibo-grid-reader-theme-dark #weibo-grid-reader-root {
@@ -2590,7 +2667,7 @@ html.weibo-grid-reader-theme-dark .weibo-grid-reader__switch-track {
 html.weibo-grid-reader-theme-dark .weibo-grid-reader__density-slider {
   background: linear-gradient(
     90deg,
-    #ff8200 0 var(--weibo-grid-reader-density-progress, 0%),
+    var(--weibo-color-accent) 0 var(--weibo-grid-reader-density-progress, 0%),
     #655345 var(--weibo-grid-reader-density-progress, 0%) 100%
   );
 }
@@ -2694,15 +2771,15 @@ html.weibo-grid-reader-theme-dark .weibo-grid-reader__comment-image-preview--fai
 
 html.weibo-grid-reader-theme-dark .weibo-grid-reader__comment-retry {
   background: #2b2c31;
-  border-color: #76543a;
-  color: #ffad65;
+  border-color: #7a4543;
+  color: var(--weibo-color-danger-dark);
 }
 
 html.weibo-grid-reader-theme-dark .weibo-grid-reader__comment-retry:hover,
 html.weibo-grid-reader-theme-dark .weibo-grid-reader__comment-retry:focus-visible {
-  background: #493426;
-  border-color: #b4692d;
-  color: #ffc18b;
+  background: #452a2a;
+  border-color: #a05c59;
+  color: var(--weibo-color-danger-dark);
 }
 
 html.weibo-grid-reader-theme-dark .weibo-grid-reader__detail-image-viewer,
@@ -2825,7 +2902,7 @@ html.weibo-grid-reader-theme-dark .weibo-grid-reader__load-status {
 }
 
 html.weibo-grid-reader-theme-dark .weibo-grid-reader__load-status[data-state="error"] {
-  color: #ffad65;
+  color: var(--weibo-color-danger-dark);
 }
 
 /* Content-first visual system: quiet surfaces, precise hierarchy, and feedback that
@@ -2848,7 +2925,7 @@ html.weibo-grid-reader-theme-dark .weibo-grid-reader__load-status[data-state="er
   gap: 14px;
   padding: 18px;
   translate: 0 0;
-  transition: translate 180ms cubic-bezier(.2, .75, .25, 1), box-shadow 220ms cubic-bezier(.2, .75, .25, 1), border-color 220ms ease;
+  transition: translate var(--weibo-duration-fast) var(--weibo-motion-ease), box-shadow var(--weibo-duration-medium) var(--weibo-motion-ease), border-color var(--weibo-duration-medium) var(--weibo-motion-ease);
 }
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
@@ -2865,6 +2942,12 @@ html.weibo-grid-reader-theme-dark .weibo-grid-reader__load-status[data-state="er
 .weibo-grid-reader__card:focus-visible {
   outline: 3px solid rgb(0 122 255 / 38%);
   outline-offset: 3px;
+}
+
+.weibo-grid-reader__card-header:focus-visible {
+  outline: 3px solid rgb(0 122 255 / 38%);
+  outline-offset: 3px;
+  border-radius: 6px;
 }
 
 .weibo-grid-reader__avatar {
@@ -2932,7 +3015,7 @@ html.weibo-grid-reader-theme-dark .weibo-grid-reader__load-status[data-state="er
 }
 
 .weibo-grid-reader__image {
-  transition: transform 280ms cubic-bezier(.2, .75, .25, 1);
+  transition: transform var(--weibo-duration-medium) var(--weibo-motion-ease);
 }
 
 .weibo-grid-reader__card:hover .weibo-grid-reader__image-wrap--single .weibo-grid-reader__image {
@@ -2955,7 +3038,7 @@ html.weibo-grid-reader-theme-dark .weibo-grid-reader__load-status[data-state="er
   border-radius: 9px;
   color: #6e6e73;
   min-height: 34px;
-  transition: background-color 160ms ease, color 160ms ease, transform 110ms ease;
+  transition: background-color var(--weibo-duration-fast) var(--weibo-motion-ease), color var(--weibo-duration-fast) var(--weibo-motion-ease), transform var(--weibo-duration-fast) var(--weibo-motion-ease);
 }
 
 .weibo-grid-reader__card-action:hover:not(:disabled),
@@ -3029,17 +3112,28 @@ html.weibo-grid-reader-theme-dark .weibo-grid-reader__load-status[data-state="er
 }
 
 .weibo-grid-reader__detail-overlay {
-  animation: weibo-grid-reader-overlay-in 220ms ease-out both;
+  animation: weibo-grid-reader-overlay-in var(--weibo-duration-medium) var(--weibo-motion-ease) backwards;
   background: rgb(23 23 25 / 28%);
   backdrop-filter: blur(10px) saturate(120%);
 }
 
 .weibo-grid-reader__detail-dialog {
-  animation: weibo-grid-reader-detail-in 360ms cubic-bezier(.2, .8, .2, 1) both;
+  animation: weibo-grid-reader-detail-in var(--weibo-duration-slow) var(--weibo-motion-ease) backwards;
   background: rgb(255 255 255 / 96%);
   border-color: rgb(60 60 67 / 12%);
   border-radius: 20px;
   box-shadow: 0 24px 64px rgb(0 0 0 / 18%), 0 2px 8px rgb(0 0 0 / 7%);
+}
+
+/* Exit transition: reverse of the enter motion, ~220ms. Applied by closeDetail
+   only for user-initiated closes; reduced-motion skips it in JS and CSS. */
+.weibo-grid-reader__detail-overlay--closing {
+  animation: weibo-grid-reader-overlay-out var(--weibo-duration-medium) var(--weibo-motion-ease) both;
+  pointer-events: none;
+}
+
+.weibo-grid-reader__detail-overlay--closing .weibo-grid-reader__detail-dialog {
+  animation: weibo-grid-reader-detail-out var(--weibo-duration-medium) var(--weibo-motion-ease) both;
 }
 
 .weibo-grid-reader__detail-main {
@@ -3083,7 +3177,7 @@ html.weibo-grid-reader-theme-dark .weibo-grid-reader__load-status[data-state="er
   color: #007aff;
   min-height: 38px;
   padding: 8px 10px;
-  transition: background-color 160ms ease, color 160ms ease, transform 110ms ease;
+  transition: background-color var(--weibo-duration-fast) var(--weibo-motion-ease), color var(--weibo-duration-fast) var(--weibo-motion-ease), transform var(--weibo-duration-fast) var(--weibo-motion-ease);
 }
 
 .weibo-grid-reader__detail-action:hover:not(:disabled),
@@ -3356,7 +3450,7 @@ html.weibo-grid-reader-theme-dark .weibo-grid-reader__comment-inline-reply-foote
 .weibo-grid-reader__comment-emoji-option:focus-visible,
 .weibo-grid-reader__comment-submit:focus-visible,
 .weibo-grid-reader__detail-composer-cancel:focus-visible {
-  outline-color: #ff8200;
+  outline-color: var(--weibo-color-accent);
 }
 
 .weibo-grid-reader__card-composer-submit,
@@ -3402,7 +3496,7 @@ html.weibo-grid-reader-theme-dark .weibo-grid-reader__comment-inline-reply-foote
 
 .weibo-grid-reader__detail-thumbnail:hover,
 .weibo-grid-reader__detail-thumbnail--active {
-  border-color: #ff8200;
+  border-color: var(--weibo-color-accent);
 }
 
 html.weibo-grid-reader-theme-dark .weibo-grid-reader__card-action:hover:not(:disabled),
@@ -3448,9 +3542,27 @@ html.weibo-grid-reader-theme-dark .weibo-grid-reader__comment-inline-reply-foote
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+@keyframes weibo-grid-reader-overlay-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes weibo-grid-reader-detail-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(8px) scale(.985); }
+}
+
+@keyframes weibo-grid-reader-emoji-in {
+  from { opacity: 0; transform: scale(.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .weibo-grid-reader__detail-overlay,
-  .weibo-grid-reader__detail-dialog {
+  .weibo-grid-reader__detail-dialog,
+  .weibo-grid-reader__detail-overlay--closing,
+  .weibo-grid-reader__detail-overlay--closing .weibo-grid-reader__detail-dialog,
+  .weibo-grid-reader__comment-emoji-panel:not([hidden]) {
     animation: none;
   }
 
@@ -3583,7 +3695,7 @@ html.weibo-grid-reader-theme-dark .weibo-grid-reader__comment-inline-reply-foote
   overflow: hidden;
   padding: 7px 8px;
   text-overflow: ellipsis;
-  transition: background-color 150ms ease, box-shadow 150ms ease, color 150ms ease;
+  transition: background-color var(--weibo-duration-fast) var(--weibo-motion-ease), box-shadow var(--weibo-duration-fast) var(--weibo-motion-ease), color var(--weibo-duration-fast) var(--weibo-motion-ease);
   white-space: nowrap;
 }
 
@@ -3599,7 +3711,7 @@ html.weibo-grid-reader-theme-dark .weibo-grid-reader__comment-inline-reply-foote
 }
 
 .weibo-grid-reader__detail-comment-tab:focus-visible {
-  outline: 2px solid #ff8200;
+  outline: 2px solid var(--weibo-color-accent);
   outline-offset: 2px;
 }
 

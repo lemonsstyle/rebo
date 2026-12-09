@@ -1,6 +1,13 @@
 :root {
   color-scheme: light;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  /* Mirrors the page-side motion palette in styles.css. */
+  --weibo-motion-ease: cubic-bezier(.2, .8, .2, 1);
+  --weibo-duration-fast: 150ms;
+  --weibo-color-accent: #ff8200;
+  --weibo-color-accent-strong: #d96200;
+  --weibo-color-danger: #d70015;
+  --weibo-color-danger-dark: #ff6961;
 }
 
 * {
@@ -26,7 +33,7 @@ body {
 }
 
 .header h1 {
-  color: #ff8200;
+  color: var(--weibo-color-accent);
   font-size: 18px;
   line-height: 1.2;
   margin: 0;
@@ -43,11 +50,33 @@ body {
 }
 
 .status[data-state="error"] {
-  color: #b45100;
+  color: var(--weibo-color-danger);
 }
 
 .status[data-state="ready"] {
   display: none;
+}
+
+.status-action {
+  background: #fff;
+  border: 1px solid rgb(255 130 0 / 35%);
+  border-radius: 10px;
+  color: var(--weibo-color-accent-strong);
+  cursor: pointer;
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  margin-top: 8px;
+  padding: 7px 12px;
+}
+
+.status-action:hover {
+  background: #fff7ed;
+}
+
+.status-action:focus-visible {
+  outline: 2px solid rgb(0 122 255 / 45%);
+  outline-offset: 2px;
 }
 
 .settings {
@@ -115,7 +144,7 @@ body {
   cursor: pointer;
   inset: 1px 0;
   position: absolute;
-  transition: background 160ms ease;
+  transition: background var(--weibo-duration-fast) var(--weibo-motion-ease);
 }
 
 .switch-track::after {
@@ -127,12 +156,12 @@ body {
   left: 2px;
   position: absolute;
   top: 1px;
-  transition: transform 160ms ease;
+  transition: transform var(--weibo-duration-fast) var(--weibo-motion-ease);
   width: 20px;
 }
 
 .switch input:checked + .switch-track {
-  background: #ff8200;
+  background: var(--weibo-color-accent);
 }
 
 .switch input:checked + .switch-track::after {
@@ -161,7 +190,7 @@ body {
   appearance: none;
   background: linear-gradient(
     90deg,
-    #ff8200 0 var(--density-progress, 0%),
+    var(--weibo-color-accent) 0 var(--density-progress, 0%),
     #f1d3b3 var(--density-progress, 0%) 100%
   );
   border-radius: 999px;
@@ -181,7 +210,7 @@ body {
   -webkit-appearance: none;
   appearance: none;
   background: #fff;
-  border: 3px solid #ff8200;
+  border: 3px solid var(--weibo-color-accent);
   border-radius: 50%;
   box-shadow: 0 1px 5px rgb(150 67 0 / 25%);
   cursor: pointer;
@@ -197,14 +226,14 @@ body {
 }
 
 .density-slider::-moz-range-progress {
-  background: #ff8200;
+  background: var(--weibo-color-accent);
   border-radius: 999px;
   height: 5px;
 }
 
 .density-slider::-moz-range-thumb {
   background: #fff;
-  border: 3px solid #ff8200;
+  border: 3px solid var(--weibo-color-accent);
   border-radius: 50%;
   box-shadow: 0 1px 5px rgb(150 67 0 / 25%);
   height: 11px;
@@ -230,8 +259,20 @@ body {
 }
 
 .density-label--active {
-  color: #d96200;
+  color: var(--weibo-color-accent-strong);
   font-weight: 700;
+}
+
+.density-labels [data-density-label] {
+  cursor: pointer;
+}
+
+.density-labels [data-density-label]:hover:not(.density-label--active):not(.density-label--disabled) {
+  color: var(--weibo-color-accent-strong);
+}
+
+.density-labels .density-label--disabled {
+  cursor: default;
 }
 
 .settings[aria-busy="true"] {
@@ -256,7 +297,17 @@ body[data-theme="dark"] .density-labels {
 }
 
 body[data-theme="dark"] .status[data-state="error"] {
-  color: #ffad65;
+  color: var(--weibo-color-danger-dark);
+}
+
+body[data-theme="dark"] .status-action {
+  background: #2d2925;
+  border-color: rgb(255 145 56 / 40%);
+  color: var(--weibo-color-accent);
+}
+
+body[data-theme="dark"] .status-action:hover {
+  background: #38332d;
 }
 
 body[data-theme="dark"] .setting {
@@ -270,7 +321,7 @@ body[data-theme="dark"] .switch-track {
 body[data-theme="dark"] .density-slider {
   background: linear-gradient(
     90deg,
-    #ff8200 0 var(--density-progress, 0%),
+    var(--weibo-color-accent) 0 var(--density-progress, 0%),
     #655345 var(--density-progress, 0%) 100%
   );
 }

@@ -477,6 +477,10 @@
     for (const label of densityLabels || []) {
       const isSelected = Number(label.dataset.densityLabel) === settings.columnCount;
       label.classList.toggle("weibo-grid-reader__density-label--active", isSelected);
+      label.classList.toggle(
+        "weibo-grid-reader__density-label--disabled",
+        Boolean(densitySlider?.disabled)
+      );
     }
   }
 
@@ -1495,6 +1499,21 @@
   function isCommentLiked(comment) {
     const liked = comment?.liked ?? comment?.like_status ?? comment?.attitude_status ?? comment?.attitudes_status;
     return liked === true || String(liked) === "1";
+  }
+
+  function pulseLikeControl(control) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      || typeof control?.animate !== "function") {
+      return;
+    }
+    control.animate(
+      [
+        { transform: "scale(1)" },
+        { transform: "scale(1.12)", offset: 0.4 },
+        { transform: "scale(1)" }
+      ],
+      { duration: 180, easing: "cubic-bezier(.2, .8, .2, 1)" }
+    );
   }
 
   function updateStatusMetric(status, metricKey, label, count) {
@@ -3374,6 +3393,7 @@
       status.attitudes_count = Math.max(0, originalCount + (wasLiked ? -1 : 1));
       updateActionLabels();
       updateStatusMetric(status, "attitudes", "赞", status.attitudes_count);
+      pulseLikeControl(likeButton);
       feedback.textContent = wasLiked ? "正在取消点赞…" : "正在点赞…";
       const result = await bridgeRequest(wasLiked ? "cancel-attitude" : "set-attitude", { statusId });
       attitudePending = false;
@@ -3481,9 +3501,8 @@
     card.className = "weibo-grid-reader__card";
     card.dataset.weiboGridStatusId = getStatusId(status);
     card.__weiboGridStatus = status;
-    card.tabIndex = 0;
     card.setAttribute("role", "article");
-    card.setAttribute("aria-label", `${status.user?.screen_name || "微博用户"} 的微博，按 Enter 查看详情`);
+    card.setAttribute("aria-label", `${status.user?.screen_name || "微博用户"} 的微博`);
     card.addEventListener("pointerenter", (event) => {
       if (event.pointerType === "mouse" && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
         setHoveredReaderCard(card);
@@ -3503,20 +3522,11 @@
 
       openDetail(status, card);
     });
-    card.addEventListener("keydown", (event) => {
-      if (
-        (event.key !== "Enter" && event.key !== " ")
-        || event.target.closest("a, button, input, textarea, video, .weibo-grid-reader__video-wrap")
-      ) {
-        return;
-      }
 
-      event.preventDefault();
-      openDetail(status, card);
-    });
-
-    const header = document.createElement("div");
+    const header = document.createElement("button");
+    header.type = "button";
     header.className = "weibo-grid-reader__card-header";
+    header.setAttribute("data-card-open", "");
 
     const avatar = document.createElement("img");
     avatar.className = "weibo-grid-reader__avatar";
@@ -3536,6 +3546,10 @@
 
     identity.append(name, metadata);
     header.append(avatar, identity);
+    header.setAttribute("aria-label", `打开 ${name.textContent} 的微博详情`);
+    header.addEventListener("click", () => {
+      openDetail(status, card);
+    });
 
     const repostedStatus = status.retweeted_status;
     const text = createTextBlock("weibo-grid-reader__text", status);
@@ -3982,6 +3996,8 @@
       : Math.max(viewportPadding, triggerRect.top - panelRect.height - panelGap);
     panel.style.left = `${left}px`;
     panel.style.top = `${top}px`;
+    // Scale from the edge nearest the trigger so the panel grows out of its button.
+    panel.style.transformOrigin = top < triggerRect.top ? "bottom center" : "top center";
   }
 
   function getCommentEmojiPanel(picker) {
@@ -3989,10 +4005,11 @@
       || picker.querySelector(":scope > .weibo-grid-reader__comment-emoji-panel");
   }
 
-  // 表情面板为固定定位浮层。若把它留在带 transform 的祖先（如详情对话框，其开场
-  // 动画 fill-mode 为 both，结束后仍保留 scale(1)）内部，fixed 会以该祖先而非视口作为
-  // 包含块，导致按视口坐标计算的 left/top 被整体偏移。这里在展开前把 portal 面板重新
-  // 挂到解析出的顶层宿主（详情内为详情遮罩，否则为扩展根节点），使其始终相对视口定位。
+  // 表情面板为固定定位浮层。若把它留在带 transform 的祖先（如详情对话框——其开场
+  // 动画播放的 360ms 内存在 transform；fill-mode 已改为 backwards，结束后不再残留）
+  // 内部，fixed 会以该祖先而非视口作为包含块，导致按视口坐标计算的 left/top 被整体
+  // 偏移。这里在展开前把 portal 面板重新挂到解析出的顶层宿主（详情内为详情遮罩，
+  // 否则为扩展根节点），使其始终相对视口定位。
   function ensureCommentEmojiPanelHost(panel) {
     if (!panel || panel.dataset.weiboGridEmojiPortal !== "true") {
       return;
@@ -4897,6 +4914,7 @@
       status.attitudes_count = Math.max(0, originalCount + (wasLiked ? -1 : 1));
       updateActionLabels();
       updateStatusMetric(status, "attitudes", "赞", status.attitudes_count);
+      pulseLikeControl(likeButton);
       feedback.textContent = wasLiked ? "正在取消点赞…" : "正在点赞…";
 
       const result = await bridgeRequest(
@@ -5370,12 +5388,61 @@
     }
   }
 
+  let cancelPendingDetailExit = null;
+
   function closeDetail(restoreHistory = true, restoreFocus = restoreHistory) {
     const overlay = getDetailOverlay();
     if (!overlay) {
       return;
     }
 
+    // User-initiated closes (Esc / overlay / close button, restoreHistory=true)
+    // play a short exit transition; history-driven or programmatic closes stay
+    // immediate so they can interrupt an exit already in flight (MOT-008).
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const animateExit = restoreHistory
+      && !prefersReducedMotion
+      && overlay.dataset.weiboGridClosing !== "true";
+
+    if (animateExit) {
+      overlay.dataset.weiboGridClosing = "true";
+      let settled = false;
+      const settle = () => {
+        settled = true;
+        overlay.removeEventListener("animationend", handleAnimationEnd);
+        window.clearTimeout(fallbackTimer);
+        cancelPendingDetailExit = null;
+      };
+      const finish = () => {
+        if (settled) {
+          return;
+        }
+        settle();
+        finalizeDetailClose(overlay, restoreHistory, restoreFocus);
+      };
+      const handleAnimationEnd = (event) => {
+        if (event.target === overlay) {
+          finish();
+        }
+      };
+      const fallbackTimer = window.setTimeout(finish, 320);
+      overlay.addEventListener("animationend", handleAnimationEnd);
+      overlay.classList.add("weibo-grid-reader__detail-overlay--closing");
+      cancelPendingDetailExit = () => {
+        if (settled) {
+          return;
+        }
+        settle();
+      };
+      return;
+    }
+
+    cancelPendingDetailExit?.();
+    cancelPendingDetailExit = null;
+    finalizeDetailClose(overlay, restoreHistory, restoreFocus);
+  }
+
+  function finalizeDetailClose(overlay, restoreHistory, restoreFocus) {
     closeDetailImagePreview(false);
     overlay.querySelectorAll(".weibo-grid-reader__comment-list").forEach((commentList) => {
       detailCommentStates.get(commentList)?.loadMoreObserver?.disconnect();
@@ -5739,7 +5806,15 @@
     }
     side.append(sideContent);
 
-    dialog.append(main, side);
+    const closeButton = document.createElement("button");
+    closeButton.type = "button";
+    closeButton.className = "weibo-grid-reader__detail-close";
+    closeButton.setAttribute("aria-label", "关闭详情");
+    closeButton.textContent = "×";
+    closeButton.addEventListener("click", () => {
+      closeDetail(true);
+    });
+    dialog.append(closeButton, main, side);
     overlay.setAttribute("aria-label", "微博详情");
     overlay.append(dialog);
     overlay.addEventListener("click", (event) => {
@@ -5752,7 +5827,15 @@
     }, { capture: true, passive: false });
     document.documentElement.append(overlay);
     document.documentElement.classList.add("weibo-grid-reader-detail-open");
-    activeDetailFocusTarget = document.activeElement instanceof HTMLElement ? document.activeElement : anchor;
+    const currentFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const fallbackFocus = anchor instanceof HTMLElement
+      ? (anchor.querySelector("[data-card-open]") || anchor)
+      : anchor;
+    activeDetailFocusTarget = currentFocus
+      && currentFocus !== document.body
+      && currentFocus !== document.documentElement
+      ? currentFocus
+      : fallbackFocus;
     overlay.addEventListener("keydown", (event) => {
       if (event.key !== "Tab") return;
       if (activeDetailImagePreviewController?.layer.isConnected) return;
@@ -6581,6 +6664,21 @@
 
       void setColumnCountWithTransition(nextColumnCount, event.currentTarget);
     });
+
+    for (const label of root.querySelectorAll("[data-density-label]")) {
+      label.addEventListener("click", () => {
+        const slider = root.querySelector("[data-density-slider]");
+        if (!slider || slider.disabled) {
+          return;
+        }
+        const nextColumnCount = Number(label.dataset.densityLabel);
+        if (![2, 3, 4].includes(nextColumnCount) || Number(slider.value) === nextColumnCount) {
+          return;
+        }
+        slider.value = String(nextColumnCount);
+        slider.dispatchEvent(new Event("change"));
+      });
+    }
   }
 
   function injectBridge() {

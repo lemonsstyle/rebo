@@ -8,6 +8,7 @@
   };
 
   const status = document.querySelector("[data-status]");
+  const statusAction = document.querySelector("[data-status-action]");
   const settingsPanel = document.querySelector("[data-settings]");
   const readerToggle = document.querySelector('[data-setting="readerEnabled"]');
   const columnSlider = document.querySelector('[data-setting="columnCount"]');
@@ -17,10 +18,14 @@
   const controls = [readerToggle, columnSlider, quickActionsToggle, sidePanelToggle];
   let activeTabId = null;
   let busy = false;
+  let statusActionHandler = null;
 
-  function setStatus(message, state = "") {
+  function setStatus(message, state = "", action = null) {
     status.textContent = message;
     status.dataset.state = state;
+    statusActionHandler = action?.onClick || null;
+    statusAction.hidden = !action;
+    statusAction.textContent = action?.label || "";
   }
 
   function setBusy(nextBusy) {
@@ -28,6 +33,9 @@
     settingsPanel.setAttribute("aria-busy", String(nextBusy));
     controls.forEach((control) => {
       control.disabled = nextBusy || (control !== readerToggle && !readerToggle.checked);
+    });
+    densityLabels.forEach((label) => {
+      label.classList.toggle("density-label--disabled", columnSlider.disabled);
     });
   }
 
@@ -109,6 +117,20 @@
   columnSlider.addEventListener("change", () => {
     void updateSetting("columnCount", Number(columnSlider.value));
   });
+  densityLabels.forEach((label) => {
+    label.addEventListener("click", () => {
+      if (columnSlider.disabled) {
+        return;
+      }
+      const value = Number(label.dataset.densityLabel);
+      if (![2, 3, 4].includes(value) || Number(columnSlider.value) === value) {
+        return;
+      }
+      columnSlider.value = String(value);
+      updateDensityState(value);
+      columnSlider.dispatchEvent(new Event("change"));
+    });
+  });
   quickActionsToggle.addEventListener("change", () => {
     void updateSetting("cardQuickActions", quickActionsToggle.checked);
   });
@@ -124,7 +146,10 @@
       const isWeiboFeed = /^(?:www\.)?weibo\.com$/i.test(url.hostname)
         && (url.pathname === "/" || url.pathname === "/mygroups");
       if (!isWeiboFeed) {
-        setStatus("请先打开微博首页或关注分组，再使用 rebo 设置。", "error");
+        setStatus("请先打开微博首页或关注分组，再使用 rebo 设置。", "error", {
+          label: "打开微博首页",
+          onClick: () => chrome.tabs.create({ url: "https://weibo.com/" })
+        });
         return;
       }
 
@@ -134,9 +159,28 @@
       }
       renderState(response.settings);
     } catch {
-      setStatus("无法连接当前微博页面，请刷新页面后重试。", "error");
+      setStatus("无法连接当前微博页面，请刷新页面后重试。", "error", {
+        label: "刷新页面",
+        onClick: async () => {
+          if (!activeTabId) {
+            return;
+          }
+          try {
+            await chrome.tabs.reload(activeTabId);
+          } catch {
+            setStatus("刷新失败，请手动刷新微博页面后重试。", "error");
+            return;
+          }
+          setStatus("正在连接当前页面…");
+          await start();
+        }
+      });
     }
   }
+
+  statusAction.addEventListener("click", () => {
+    void statusActionHandler?.();
+  });
 
   void start();
 })();

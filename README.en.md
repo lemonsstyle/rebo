@@ -32,9 +32,7 @@ rebo is a local Chrome / Edge extension. It does not take weibo over for you —
 6. Click that button and turn on "Use the new layout".
 
 ## To-do
-- Image comments.
 - Multi-column rebo mode on profile pages.
-- Blocking ads in the home feed (may not happen).
 
 
 ## Permissions
