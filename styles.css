@@ -689,8 +689,20 @@ html.weibo-grid-reader-image-preview-open {
 }
 
 .weibo-grid-reader__detail-main--image-focus {
-  display: block;
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
+}
+
+.weibo-grid-reader__detail-main--image-focus .weibo-grid-reader__detail-post {
+  flex: 1 0 auto;
+  grid-template-rows: auto auto minmax(260px, 1fr);
+}
+
+.weibo-grid-reader__detail-main--image-focus .weibo-grid-reader__detail-image-viewer {
+  align-self: stretch;
+  height: auto;
+  min-height: 260px;
 }
 
 .weibo-grid-reader__detail-main--image-focus .weibo-grid-reader__detail-text {
@@ -3656,7 +3668,8 @@ html.weibo-grid-reader-theme-dark .weibo-grid-reader__comment-inline-reply-foote
     overflow-y: auto;
   }
 
-  .weibo-grid-reader__detail-image-viewer {
+  .weibo-grid-reader__detail-image-viewer,
+  .weibo-grid-reader__detail-main--image-focus .weibo-grid-reader__detail-image-viewer {
     height: min(420px, calc(100vh - 220px));
   }
 

@@ -15,6 +15,15 @@
   const officialTimelineByGroup = new Map();
   const observedTimelineEndpointByRoute = new Map();
   const observedTimelineEndpointByGroup = new Map();
+  // 分组 id（如 /mygroups?gid=... 中的 gid）与微博请求内部的 fid/list_id 不同：
+  // 只有 URL 级分组 id 会记入此集合。根路径（全部关注）选模板或首屏数据时，
+  // 排除带这些 id 的请求，避免把某个关注分组的信息流误当作全部关注。
+  const urlFeedGroupIds = new Set();
+  // 动态学习到的时间线端点路径：响应含 statuses 数组即认领，不再依赖固定白名单，
+  // 覆盖“全部关注”等可能使用未内置端点的路由。
+  const discoveredTimelinePathnames = new Set();
+  const failedTimelineEndpointSignatures = new Set();
+  const recentAjaxPathnames = [];
   let latestObservedOfficialTimeline = null;
   const nativeTimelineFetch = window.fetch.bind(window);
 
@@ -295,6 +304,9 @@
   function getFeedRouteKey(value = window.location.href) {
     if (typeof value === "string" && value.startsWith("gid=")) {
       const groupId = new URLSearchParams(value).get("gid") || "";
+      if (groupId) {
+        urlFeedGroupIds.add(groupId);
+      }
       return groupId ? `gid=${encodeURIComponent(groupId)}` : "";
     }
 
@@ -307,6 +319,9 @@
         return "";
       }
       const groupId = getFeedGroupId(url);
+      if (groupId) {
+        urlFeedGroupIds.add(groupId);
+      }
       return groupId
         ? `gid=${encodeURIComponent(groupId)}`
         : `${url.pathname}?gid=`;
@@ -351,7 +366,60 @@
       && (
         endpoint.pathname === "/ajax/feed/friendstimeline"
         || endpoint.pathname === "/ajax/feed/groupstimeline"
+        || discoveredTimelinePathnames.has(endpoint.pathname)
       );
+  }
+
+  function isAjaxEndpoint(endpoint) {
+    return endpoint?.origin === window.location.origin
+      && endpoint.pathname.startsWith("/ajax/");
+  }
+
+  function noteAjaxPathname(endpoint) {
+    if (!isAjaxEndpoint(endpoint) || recentAjaxPathnames[recentAjaxPathnames.length - 1] === endpoint.pathname) {
+      return;
+    }
+    recentAjaxPathnames.push(endpoint.pathname);
+    if (recentAjaxPathnames.length > 20) {
+      recentAjaxPathnames.shift();
+    }
+  }
+
+  function looksLikeTimelinePayload(payload) {
+    return Boolean(payload) && typeof payload === "object" && Array.isArray(payload.statuses);
+  }
+
+  function discoverTimelineEndpoint(endpoint) {
+    if (isAjaxEndpoint(endpoint)) {
+      discoveredTimelinePathnames.add(endpoint.pathname);
+    }
+  }
+
+  function timelineEndpointSignature(endpoint) {
+    return `${endpoint.pathname}|${getTimelineGroupId(endpoint)}`;
+  }
+
+  function markTimelineEndpointFailed(endpoint) {
+    failedTimelineEndpointSignatures.add(timelineEndpointSignature(endpoint));
+  }
+
+  function isTimelineEndpointSignatureFailed(endpoint) {
+    return failedTimelineEndpointSignatures.has(timelineEndpointSignature(endpoint));
+  }
+
+  // 模板请求成功即视为该路由的权威模板。桥接层自己的请求走原生 fetch、不经观察器，
+  // 不显式记忆的话，下次同路由仍可能捡到别组遗留的请求（曾把“最新微博”的
+  // friendstimeline 模板当成“全部关注”复用）。
+  function rememberSuccessfulTimelineEndpoint(endpoint, routeKey) {
+    const resolvedRouteKey = resolveFeedRouteKey(routeKey);
+    if (!resolvedRouteKey || !isTimelineEndpoint(endpoint)) {
+      return;
+    }
+    observedTimelineEndpointByRoute.set(resolvedRouteKey, endpoint.href);
+    const groupId = getTimelineGroupId(endpoint);
+    if (groupId) {
+      observedTimelineEndpointByGroup.set(groupId, endpoint.href);
+    }
   }
 
   function rememberTimelineEndpoint(endpoint, routeKey) {
@@ -420,12 +488,19 @@
 
   function observeFetchTimeline(input, response, routeKey) {
     const endpoint = getRequestUrl(input);
-    if (!isTimelineEndpoint(endpoint) || !response.ok) {
+    if (!response.ok || !isAjaxEndpoint(endpoint)) {
       return;
     }
 
-    rememberTimelineEndpoint(endpoint, routeKey);
     void response.clone().json().then((payload) => {
+      const timelineShaped = looksLikeTimelinePayload(payload);
+      if (!timelineShaped && !isTimelineEndpoint(endpoint)) {
+        return;
+      }
+      if (timelineShaped) {
+        discoverTimelineEndpoint(endpoint);
+      }
+      rememberTimelineEndpoint(endpoint, routeKey);
       storeOfficialTimeline(endpoint, payload, routeKey);
     }).catch(() => {});
   }
@@ -435,6 +510,7 @@
     window.fetch = function observedFetch(input, init) {
       const routeKey = getFeedRouteKey();
       const endpoint = getRequestUrl(input);
+      noteAjaxPathname(endpoint);
       rememberTimelineEndpoint(endpoint, routeKey);
       const responsePromise = nativeFetch(input, init);
       void responsePromise.then((response) => observeFetchTimeline(input, response, routeKey)).catch(() => {});
@@ -445,7 +521,9 @@
     const nativeSend = XMLHttpRequest.prototype.send;
     const requestUrls = new WeakMap();
     XMLHttpRequest.prototype.open = function observedOpen(method, url, ...rest) {
-      requestUrls.set(this, { endpoint: getRequestUrl(url), routeKey: getFeedRouteKey() });
+      const endpoint = getRequestUrl(url);
+      noteAjaxPathname(endpoint);
+      requestUrls.set(this, { endpoint, routeKey: getFeedRouteKey() });
       return nativeOpen.call(this, method, url, ...rest);
     };
     XMLHttpRequest.prototype.send = function observedSend(...args) {
@@ -453,12 +531,22 @@
       const endpoint = request?.endpoint;
       if (isTimelineEndpoint(endpoint)) {
         rememberTimelineEndpoint(endpoint, request.routeKey);
+      }
+      if (isAjaxEndpoint(endpoint)) {
         this.addEventListener("loadend", () => {
           if (this.status < 200 || this.status >= 300) {
             return;
           }
           try {
             const payload = this.responseType === "json" ? this.response : JSON.parse(this.responseText);
+            const timelineShaped = looksLikeTimelinePayload(payload);
+            if (!timelineShaped && !isTimelineEndpoint(endpoint)) {
+              return;
+            }
+            if (timelineShaped) {
+              discoverTimelineEndpoint(endpoint);
+            }
+            rememberTimelineEndpoint(endpoint, request.routeKey);
             storeOfficialTimeline(endpoint, payload, request.routeKey);
           } catch {
             return;
@@ -474,7 +562,8 @@
     const groupedEndpoint = observedTimelineEndpointByGroup.get(requestedGroupId);
     if (groupedEndpoint) {
       const endpoint = new URL(groupedEndpoint, window.location.href);
-      if (isTimelineEndpointTemplateForGroup(endpoint, requestedGroupId)) {
+      if (!isTimelineEndpointSignatureFailed(endpoint)
+        && isTimelineEndpointTemplateForGroup(endpoint, requestedGroupId)) {
         return endpoint;
       }
     }
@@ -482,12 +571,14 @@
 
     for (const entry of entries) {
       const endpoint = new URL(entry.name);
-      if (!isTimelineEndpoint(endpoint)) {
+      if (!isTimelineEndpoint(endpoint) || isTimelineEndpointSignatureFailed(endpoint)) {
         continue;
       }
 
       const observedGroupId = getTimelineGroupId(endpoint);
-      if (requestedGroupId ? observedGroupId === requestedGroupId : endpoint.pathname === "/ajax/feed/friendstimeline") {
+      if (requestedGroupId
+        ? observedGroupId === requestedGroupId
+        : isTimelineEndpointTemplateForGroup(endpoint, requestedGroupId)) {
         return endpoint;
       }
     }
@@ -495,12 +586,37 @@
     return null;
   }
 
+  function clearFeedGroupParams(endpoint) {
+    for (const name of ["gid", "list_id", "fid", "group_id"]) {
+      endpoint.searchParams.delete(name);
+    }
+    return endpoint;
+  }
+
+  // 根路径（全部关注）的兜底模板：官方请求缺失或未被识别时，退回最近一次
+  // friendstimeline 并剥离全部分组参数，得到不带关注分组上下文的裸模板。
+  function findFallbackRootTimelineEndpoint() {
+    const entries = performance.getEntriesByType("resource").slice().reverse();
+    for (const entry of entries) {
+      const endpoint = new URL(entry.name);
+      if (isTimelineEndpoint(endpoint) && endpoint.pathname === "/ajax/feed/friendstimeline") {
+        const cleared = clearFeedGroupParams(new URL(endpoint.href));
+        if (!isTimelineEndpointSignatureFailed(cleared)) {
+          return cleared;
+        }
+      }
+    }
+    return null;
+  }
+
   function isTimelineEndpointTemplateForGroup(endpoint, requestedGroupId) {
+    const observedGroupId = getTimelineGroupId(endpoint);
     if (!requestedGroupId) {
-      return true;
+      // 根路径（全部关注）：微博的根请求可能带内部 fid/list_id，但绝不能是
+      // 某个 URL 级关注分组的请求，否则会把该分组的内容当成全部关注。
+      return !observedGroupId || !urlFeedGroupIds.has(observedGroupId);
     }
 
-    const observedGroupId = getTimelineGroupId(endpoint);
     return observedGroupId === requestedGroupId
       || (!observedGroupId && endpoint.pathname === "/ajax/feed/groupstimeline");
   }
@@ -512,7 +628,8 @@
       || observedTimelineEndpointByRoute.get(resolvedRouteKey);
     if (rememberedEndpoint) {
       const endpoint = new URL(rememberedEndpoint, window.location.href);
-      if (isTimelineEndpointTemplateForGroup(endpoint, requestedGroupId)) {
+      if (!isTimelineEndpointSignatureFailed(endpoint)
+        && isTimelineEndpointTemplateForGroup(endpoint, requestedGroupId)) {
         return endpoint;
       }
     }
@@ -556,9 +673,18 @@
       return null;
     }
     const requestedGroupId = String(groupId || getFeedGroupId(routeKey) || "");
-    const observedGroupId = String(latestObservedOfficialTimeline.groupId || getFeedGroupId(latestObservedOfficialTimeline.routeKey) || "");
-    if (requestedGroupId !== observedGroupId
-      || (!requestedGroupId && latestObservedOfficialTimeline.routeKey !== getFeedRouteKey(routeKey))) {
+    const observedGroupId = String(latestObservedOfficialTimeline.groupId || "");
+    if (requestedGroupId) {
+      const observedFallbackId = observedGroupId
+        || getFeedGroupId(latestObservedOfficialTimeline.routeKey)
+        || "";
+      return requestedGroupId === observedFallbackId
+        ? latestObservedOfficialTimeline.payload
+        : null;
+    }
+    // 根路径：请求本身带 URL 级分组 id 的响应一律拒绝；无分组参数或仅带内部
+    // fid/list_id 的响应可接受（请求时刻 URL 滞后不影响归属判断）。
+    if (observedGroupId && urlFeedGroupIds.has(observedGroupId)) {
       return null;
     }
     return latestObservedOfficialTimeline.payload;
@@ -616,9 +742,9 @@
   }
 
   async function fetchTimeline(query, routeKey, requestedAt = 0) {
+    const requestedGroupId = query?.list_id || query?.fid || query?.group_id || "";
     if (!query?.max_id) {
       const freshRequestedAt = Number(requestedAt) || 0;
-      const requestedGroupId = query?.list_id || query?.fid || query?.group_id || "";
       const immediateOfficialPayload = getFreshOfficialTimelineForRequest(
         routeKey,
         requestedGroupId,
@@ -653,8 +779,15 @@
       }
     }
 
-    const endpoint = await getTimelineEndpoint(query, routeKey);
+    let endpoint = await getTimelineEndpoint(query, routeKey);
+    if (!endpoint && !requestedGroupId) {
+      endpoint = findFallbackRootTimelineEndpoint();
+    }
     if (!endpoint) {
+      console.warn(
+        "[rebo] 尚未捕获当前信息流请求。最近观察到的微博接口：%s",
+        recentAjaxPathnames.slice(-10).join(", ") || "(无)"
+      );
       return { ok: false, reason: "尚未捕获当前分组的微博官方信息流请求。" };
     }
 
@@ -673,9 +806,11 @@
       const payload = await requestTimeline(endpoint);
       if (!Array.isArray(payload.statuses)) {
         forgetTimelineEndpoint(routeKey, endpointHref);
+        markTimelineEndpointFailed(endpoint);
         return { ok: false, reason: "微博信息流响应中没有 statuses 数组。" };
       }
 
+      rememberSuccessfulTimelineEndpoint(endpoint, routeKey);
       return {
         ok: true,
         payload: {
@@ -686,6 +821,7 @@
       };
     } catch (error) {
       forgetTimelineEndpoint(routeKey, endpointHref);
+      markTimelineEndpointFailed(endpoint);
       return {
         ok: false,
         reason: error instanceof Error ? error.message : "微博信息流请求失败。"
