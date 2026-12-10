@@ -1414,10 +1414,24 @@
 
   function getArticleMedia(status) {
     const pageInfo = status.page_info || status.pageInfo || {};
-    const type = String(pageInfo.type || pageInfo.object_type || pageInfo.objectType || "").toLowerCase();
-    const pageUrl = getSafeLinkHref(pageInfo.page_url || pageInfo.pageUrl || pageInfo.url || "");
-    const isArticle = type.includes("article") || /(?:ttarticle|article\.weibo\.com)/i.test(pageUrl);
-    if (!isArticle || !pageUrl) {
+    const rawPageUrl = String(
+      pageInfo.page_url
+      || pageInfo.pageUrl
+      || pageInfo.url
+      || pageInfo.object_url
+      || pageInfo.objectUrl
+      || ""
+    );
+    // type 可能是数字码（如 "24"），真正的类型在 object_type/source_type，
+    // 不能用 || 短路后只看第一个字段。
+    const isArticle = getPageInfoTypeBlob(pageInfo).includes("article")
+      || /(?:ttarticle|article\.weibo\.com)/i.test(rawPageUrl);
+    if (!isArticle) {
+      return null;
+    }
+    // 新版文章卡的 page_url 是 sinaweibo:// 深链，真实 https 地址在 url 参数里。
+    const pageUrl = getMediaPageHref(rawPageUrl);
+    if (!pageUrl) {
       return null;
     }
 
@@ -1425,7 +1439,8 @@
       ? pageInfo.page_pic
       : getPictureUrl(pageInfo.page_pic || pageInfo.pic_info || pageInfo.picInfo);
     return {
-      title: pageInfo.page_title || pageInfo.title || "微博文章",
+      // 新版文章的 page_title 是作者名，真正的标题在 content1。
+      title: pageInfo.content1 || pageInfo.page_title || pageInfo.title || "微博文章",
       description: pageInfo.page_desc || pageInfo.desc || pageInfo.content2 || "",
       cover,
       url: pageUrl
@@ -1438,8 +1453,16 @@
     }
 
     const pageInfo = status.page_info || status.pageInfo || {};
-    const pageUrl = getSafeLinkHref(pageInfo.page_url || pageInfo.pageUrl || pageInfo.url || "");
-    const title = pageInfo.page_title || pageInfo.title || "";
+    const rawPageUrl = String(
+      pageInfo.page_url
+      || pageInfo.pageUrl
+      || pageInfo.url
+      || pageInfo.object_url
+      || pageInfo.objectUrl
+      || ""
+    );
+    const pageUrl = getMediaPageHref(rawPageUrl);
+    const title = pageInfo.content1 || pageInfo.page_title || pageInfo.title || "";
     const description = pageInfo.page_desc || pageInfo.desc || pageInfo.content2 || "";
     const cover = typeof pageInfo.page_pic === "string"
       ? pageInfo.page_pic
@@ -1449,14 +1472,42 @@
       return null;
     }
 
-    const type = String(pageInfo.type || pageInfo.object_type || pageInfo.objectType || "").toLowerCase();
     return {
       title: title || new URL(pageUrl).hostname,
       description,
       cover,
-      label: type.includes("video") ? "外部视频" : "网页链接",
+      label: getPageInfoTypeBlob(pageInfo).includes("video") ? "外部视频" : "网页链接",
       url: pageUrl
     };
+  }
+
+  function getPageInfoTypeBlob(pageInfo) {
+    return [pageInfo?.type, pageInfo?.object_type, pageInfo?.objectType, pageInfo?.source_type]
+      .filter((value) => value !== undefined && value !== null)
+      .join(" ")
+      .toLowerCase();
+  }
+
+  function getMediaPageHref(value) {
+    const raw = String(value || "").trim();
+    if (!raw) {
+      return "";
+    }
+    const safe = getSafeLinkHref(raw);
+    if (safe) {
+      return safe;
+    }
+    // sinaweibo:// 深链把真实 https 地址藏在 url/object_url 参数里。
+    try {
+      const url = new URL(raw, window.location.href);
+      if (url.protocol === "sinaweibo:") {
+        const inner = url.searchParams.get("url") || url.searchParams.get("object_url") || "";
+        return inner ? getSafeLinkHref(inner) : "";
+      }
+    } catch {
+      return "";
+    }
+    return "";
   }
 
   function formatCount(count) {
@@ -3802,7 +3853,14 @@
       if (pictures.media) {
         return pictures;
       }
-      return { media: article, rail: null, isImage: false };
+      const card = article || externalLink;
+      // 带封面的文章/外链卡与图片一样占据详情媒体区（铺满并居中）。
+      return {
+        media: card || null,
+        rail: null,
+        isImage: false,
+        isHero: Boolean(card?.querySelector?.(".weibo-grid-reader__article-cover"))
+      };
     }
 
     const media = document.createElement("div");
@@ -5717,7 +5775,7 @@
     const detailMedia = createDetailMedia(hasRepost ? repostStatus : status);
     const main = document.createElement("main");
     main.className = "weibo-grid-reader__detail-main";
-    if (detailMedia.isImage && !hasRepost) {
+    if ((detailMedia.isImage || detailMedia.isHero) && !hasRepost) {
       main.classList.add("weibo-grid-reader__detail-main--image-focus");
       dialog.classList.add("weibo-grid-reader__detail-dialog--image-focus");
     }
@@ -5806,15 +5864,7 @@
     }
     side.append(sideContent);
 
-    const closeButton = document.createElement("button");
-    closeButton.type = "button";
-    closeButton.className = "weibo-grid-reader__detail-close";
-    closeButton.setAttribute("aria-label", "关闭详情");
-    closeButton.textContent = "×";
-    closeButton.addEventListener("click", () => {
-      closeDetail(true);
-    });
-    dialog.append(closeButton, main, side);
+    dialog.append(main, side);
     overlay.setAttribute("aria-label", "微博详情");
     overlay.append(dialog);
     overlay.addEventListener("click", (event) => {

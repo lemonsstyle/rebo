@@ -552,41 +552,6 @@ html.weibo-grid-reader-image-preview-open {
   width: min(var(--weibo-grid-detail-width), calc(100vw - 28px));
 }
 
-.weibo-grid-reader__detail-close {
-  align-items: center;
-  background: rgb(0 0 0 / 45%);
-  border: 0;
-  border-radius: 50%;
-  color: #fff;
-  cursor: pointer;
-  display: flex;
-  font-size: 20px;
-  height: 32px;
-  justify-content: center;
-  line-height: 1;
-  padding: 0 0 2px;
-  position: absolute;
-  right: 10px;
-  top: 10px;
-  width: 32px;
-  z-index: 4;
-}
-
-.weibo-grid-reader__detail-close:hover {
-  background: rgb(0 0 0 / 62%);
-}
-
-.weibo-grid-reader__detail-close:focus-visible {
-  outline: 3px solid rgb(0 122 255 / 60%);
-  outline-offset: 2px;
-}
-
-/* Two-column details: anchor the close control to the main column's top-right
-   so it never sits on the comment-context tabs in the side column. */
-.weibo-grid-reader__detail-dialog:not(.weibo-grid-reader__detail-dialog--text-only) .weibo-grid-reader__detail-close {
-  right: calc(var(--weibo-grid-detail-side-width) + 10px);
-}
-
 .weibo-grid-reader__detail-dialog[data-weibo-grid-density-columns="2"] {
   --weibo-grid-detail-height: 700px;
   --weibo-grid-detail-image-height: 500px;
@@ -959,9 +924,56 @@ html.weibo-grid-reader-image-preview-open {
   -webkit-line-clamp: 2;
 }
 
+/* 详情媒体区里的文章/外链卡：带封面时与图片舞台同级（铺满媒体区、封面出血、
+   标题压底），无封面或转发场景退回紧凑卡并居中。 */
 .weibo-grid-reader__detail-main .weibo-grid-reader__article-media {
-  align-self: start;
+  align-self: center;
+  justify-self: center;
   max-width: 420px;
+}
+
+.weibo-grid-reader__detail-main--image-focus .weibo-grid-reader__article-media {
+  align-self: stretch;
+  display: grid;
+  gap: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  height: 100%;
+  justify-self: stretch;
+  max-width: none;
+  width: 100%;
+}
+
+.weibo-grid-reader__detail-main--image-focus .weibo-grid-reader__article-cover {
+  grid-column: 1;
+  grid-row: 1 / -1;
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
+
+.weibo-grid-reader__detail-main--image-focus .weibo-grid-reader__article-content {
+  align-content: end;
+  background: linear-gradient(transparent, rgb(0 0 0 / 72%));
+  color: #fff;
+  grid-column: 1;
+  grid-row: 2;
+  padding: 36px 16px 14px;
+  position: relative;
+}
+
+.weibo-grid-reader__detail-main--image-focus .weibo-grid-reader__article-content span {
+  color: rgb(255 255 255 / 82%);
+}
+
+.weibo-grid-reader__detail-main--image-focus .weibo-grid-reader__article-content strong {
+  color: #fff;
+  font-size: 15px;
+  -webkit-line-clamp: 3;
+}
+
+.weibo-grid-reader__detail-main--image-focus .weibo-grid-reader__article-content p {
+  color: rgb(255 255 255 / 78%);
 }
 
 .weibo-grid-reader__comments {
@@ -1456,7 +1468,7 @@ html.weibo-grid-reader-image-preview-open {
   align-items: center;
   display: flex;
   gap: 8px;
-  min-height: 24px;
+  min-height: 32px;
   min-width: 0;
 }
 
@@ -1560,7 +1572,7 @@ html.weibo-grid-reader-image-preview-open {
 }
 
 .weibo-grid-reader__comment--reply .weibo-grid-reader__comment-header {
-  min-height: 18px;
+  min-height: 24px;
 }
 
 .weibo-grid-reader__comment--reply .weibo-grid-reader__comment-content {
