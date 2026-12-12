@@ -65,7 +65,7 @@ test('explicit refresh replaces stale comments and cleans up their composers', (
   assert.equal(h.cleanups(), 2);
 });
 
-test('async pagination passes append mode and rejects a stale response', async () => {
+test('async pagination appends without prefetching replies and rejects a stale response', async () => {
   let resolveRequest;
   const calls = [];
   const comments = { dataset: {}, isConnected: true, setAttribute() {} };
@@ -75,7 +75,7 @@ test('async pagination passes append mode and rejects a stale response', async (
     detailCommentStates: { get: () => state }, activeDetailSessionId: 1,
     getStatusId: () => 'status', getCommentId: c => c.id,
     hasValidExtensionContext: () => true,
-    preloadCommentReplies: async () => {},
+    queueCommentReplyPreloads: () => assert.fail('Pagination must not preload replies'),
     bridgeRequest: () => new Promise(resolve => { resolveRequest = resolve; }),
     renderDetailComments: (...args) => calls.push(args[4])
   });
@@ -116,8 +116,7 @@ test('request rejection clears loading and leaves a retryable error state', asyn
     detailCommentStates: { get: () => state }, activeDetailSessionId: 1,
     getStatusId: () => 'status', hasValidExtensionContext: () => true,
     bridgeRequest: async () => { throw new Error('network failure'); },
-    renderDetailComments: (...args) => calls.push(args[4]),
-    preloadCommentReplies: async () => {}
+    renderDetailComments: (...args) => calls.push(args[4])
   });
   vm.runInContext(source.slice(source.indexOf('  async function loadDetailComments('), source.indexOf('  function closeDetail(')), context);
   await context.loadDetailComments({}, comments, {}, false);

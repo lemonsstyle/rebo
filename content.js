@@ -34,7 +34,6 @@
   const DETAIL_IMAGE_PREVIEW_ZOOM_STEP = 0.25;
   const MAX_CONSECUTIVE_DUPLICATE_PAGES = 3;
   const MAX_AUTOMATIC_LOAD_RETRIES = 3;
-  const MAX_REPLY_PRELOADS = 3;
   const LAYOUT_TRANSITION_OUT_DURATION_MS = 320;
   const LAYOUT_TRANSITION_IN_DURATION_MS = 440;
   const LAYOUT_STATE_SETTLE_TIMEOUT_MS = 8500;
@@ -183,9 +182,11 @@
   let activeDetailSessionId = 0;
   let activeDetailAnchor = null;
   let activeDetailFocusTarget = null;
+  let activeDetailOpenedByPointer = false;
   let activeDetailImagePreviewController = null;
   let hoveredReaderCard = null;
   let detailHistoryPushed = false;
+  let suppressDetailPopstate = false;
   let lastUrl = window.location.href;
   const readerSeenIds = new Set();
   const masonryCardState = new WeakMap();
@@ -3571,7 +3572,7 @@
         return;
       }
 
-      openDetail(status, card);
+      openDetail(status, card, event.detail > 0);
     });
 
     const header = document.createElement("button");
@@ -3598,8 +3599,8 @@
     identity.append(name, metadata);
     header.append(avatar, identity);
     header.setAttribute("aria-label", `打开 ${name.textContent} 的微博详情`);
-    header.addEventListener("click", () => {
-      openDetail(status, card);
+    header.addEventListener("click", (event) => {
+      openDetail(status, card, event.detail > 0);
     });
 
     const repostedStatus = status.retweeted_status;
@@ -3785,6 +3786,13 @@
     const rail = document.createElement("nav");
     rail.className = "weibo-grid-reader__detail-thumbnail-rail";
     rail.setAttribute("aria-label", "微博图片缩略图");
+    rail.addEventListener("wheel", (event) => {
+      if (event.ctrlKey || event.deltaX || !event.deltaY || rail.scrollWidth <= rail.clientWidth) {
+        return;
+      }
+      event.preventDefault();
+      rail.scrollLeft += event.deltaY;
+    }, { passive: false });
     const buttons = [];
 
     const selectImage = (index) => {
@@ -4063,8 +4071,7 @@
       || picker.querySelector(":scope > .weibo-grid-reader__comment-emoji-panel");
   }
 
-  // 表情面板为固定定位浮层。若把它留在带 transform 的祖先（如详情对话框——其开场
-  // 动画播放的 360ms 内存在 transform；fill-mode 已改为 backwards，结束后不再残留）
+  // 表情面板为固定定位浮层。若把它留在带 transform 的祖先（如退场中的详情对话框）
   // 内部，fixed 会以该祖先而非视口作为包含块，导致按视口坐标计算的 left/top 被整体
   // 偏移。这里在展开前把 portal 面板重新挂到解析出的顶层宿主（详情内为详情遮罩，
   // 否则为扩展根节点），使其始终相对视口定位。
@@ -4186,8 +4193,8 @@
     picker.__weiboGridEmojiPanel = panel;
     if (portal) {
       // 卡片为了瀑布流定位带有 transform 且裁切溢出内容；将其表情面板挂到
-      // 扩展根节点，固定定位才会相对视口计算，也不会被卡片裁掉。详情对话框同样
-      // 带 transform，需通过 resolvePortalHost 指向详情遮罩，避免面板被对话框的
+      // 扩展根节点，固定定位才会相对视口计算，也不会被卡片裁掉。详情对话框退场时
+      // 同样带 transform，需通过 resolvePortalHost 指向详情遮罩，避免面板被对话框的
       // 包含块整体偏移。宿主延迟到展开时由 ensureCommentEmojiPanelHost 解析并挂载：
       // 既兼容面板先于遮罩创建的情况，也让从未展开的面板保持游离、随所属 picker
       // 一起被回收，不会在持久的宿主节点里堆积隐藏残留。
@@ -4660,6 +4667,8 @@
     const avatar = document.createElement("img");
     avatar.className = "weibo-grid-reader__comment-avatar";
     avatar.alt = "";
+    avatar.loading = "lazy";
+    avatar.decoding = "async";
     avatar.src = comment.user?.avatar_hd || comment.user?.profile_image_url || "";
     avatar.addEventListener("error", () => avatarLink.remove(), { once: true });
     avatarLink.append(avatar);
@@ -4733,24 +4742,7 @@
           : nextLimit >= replyCount
             ? `展开剩余 ${replyCount - replyLimit} 条回复`
             : `展开至 ${nextLimit} 条回复`;
-      expand.addEventListener("click", () => {
-        if (comment.__weiboGridRepliesError) {
-          void preloadCommentReplies(
-            replyController.status, replyController.comments,
-            replyController.detailInteractions, replyController.state, comment
-          );
-          return;
-        }
-        comment.__weiboGridReplyLimit = nextLimit;
-        renderDetailComments(
-          replyController.status,
-          replyController.comments,
-          replyController.detailInteractions,
-          replyController.state,
-          false,
-          comment
-        );
-      });
+      expand.addEventListener("click", () => loadCommentReplies(replyController, expand, nextLimit));
       replyList.append(expand);
     }
     if (replyList.childNodes.length) {
@@ -5204,12 +5196,9 @@
         comments.append(statePanel);
       }
     }
-    state.commentsAvailable = state.error ? true : state.comments.length > 0;
     state.loadMoreSentinel.hidden = !state.hasMore || state.loading || Boolean(state.error);
     if (!state.comments.length) {
       if (state.error) {
-        state.onVisibilityChange?.();
-        repositionActiveDetail();
         return;
       }
       const empty = document.createElement("p");
@@ -5217,8 +5206,6 @@
       empty.setAttribute("role", "status");
       empty.textContent = state.error || "暂时没有可展示的评论";
       comments.append(empty);
-      state.onVisibilityChange?.();
-      repositionActiveDetail();
       return;
     }
 
@@ -5251,95 +5238,65 @@
       nestedRows.forEach(attachZonesRecursively);
     };
     commentItems.forEach(attachZonesRecursively);
-    state.onVisibilityChange?.();
-    repositionActiveDetail();
   }
 
-  async function preloadCommentReplies(status, comments, detailInteractions, state, parent) {
-    if (parent.__weiboGridRepliesLoading || getCommentReplies(parent).length >= getCommentReplyCount(parent)) return;
+  async function loadCommentReplies({ status, comments, detailInteractions, state }, button, targetCount) {
+    const row = button.closest(".weibo-grid-reader__comment");
+    if (!row) return;
+    const parent = row.__weiboGridComment;
+    if (parent.__weiboGridRepliesLoading) return;
     const isCurrent = () => hasValidExtensionContext()
       && state.detailSessionId === activeDetailSessionId
       && comments.isConnected
-      && state.comments.includes(parent);
+      && comments.contains(row);
     if (!isCurrent()) return;
-    parent.__weiboGridRepliesLoading = true;
     parent.__weiboGridRepliesError = false;
-    renderDetailComments(status, comments, detailInteractions, state, false, parent);
     const replies = [...getCommentReplies(parent)];
-    const replyIds = new Set(replies.map(getCommentId).filter(Boolean));
-    const cursors = new Set();
-    let maxId = "";
-    try {
-      while (isCurrent()) {
-        const result = await bridgeRequest("fetch-comment-replies", {
-          statusId: getStatusId(status), parentCommentId: getCommentId(parent), maxId
-        });
-        if (!isCurrent()) return;
-        if (!result.ok) throw new Error(result.reason || "回复加载失败");
-        const incoming = Array.isArray(result.payload?.comments) ? result.payload.comments : [];
-        const previousCount = replies.length;
-        for (const reply of incoming) {
-          const replyId = getCommentId(reply);
-          if (replyId && !replyIds.has(replyId)) {
-            replyIds.add(replyId);
-            replies.push(reply);
+    if (replies.length < targetCount && !parent.__weiboGridRepliesLoaded) {
+      parent.__weiboGridRepliesLoading = true;
+      button.disabled = true;
+      button.textContent = "加载中…";
+      const replyIds = new Set(replies.map(getCommentId).filter(Boolean));
+      let maxId = parent.__weiboGridReplyCursor || "";
+      const cursors = new Set([maxId]);
+      try {
+        while (replies.length < targetCount) {
+          const result = await bridgeRequest("fetch-comment-replies", {
+            statusId: getStatusId(status), parentCommentId: getCommentId(parent), maxId
+          });
+          if (!isCurrent()) return;
+          if (!result.ok) throw new Error(result.reason || "回复加载失败");
+          const incoming = Array.isArray(result.payload?.comments) ? result.payload.comments : [];
+          const previousCount = replies.length;
+          for (const reply of incoming) {
+            const replyId = getCommentId(reply);
+            if (replyId && !replyIds.has(replyId)) {
+              replyIds.add(replyId);
+              replies.push(reply);
+            }
           }
+          parent.comments = replies;
+          const nextMaxId = String(result.payload?.maxId || "");
+          if (!incoming.length || !nextMaxId || nextMaxId === "0") {
+            parent.__weiboGridRepliesLoaded = true;
+            break;
+          }
+          if (cursors.has(nextMaxId) || (maxId && replies.length === previousCount)) {
+            throw new Error("回复分页没有继续返回新内容");
+          }
+          cursors.add(nextMaxId);
+          parent.__weiboGridReplyCursor = maxId = nextMaxId;
         }
-        parent.comments = replies;
-        const nextMaxId = String(result.payload?.maxId || "");
-        if (!incoming.length || !nextMaxId || nextMaxId === "0") {
-          parent.__weiboGridRepliesLoaded = true;
-          break;
-        }
-        if (cursors.has(nextMaxId) || (maxId && replies.length === previousCount)) {
-          throw new Error("回复分页没有继续返回新内容");
-        }
-        cursors.add(nextMaxId);
-        maxId = nextMaxId;
+      } catch (error) {
+        parent.__weiboGridRepliesError = true;
+      } finally {
+        parent.__weiboGridRepliesLoading = false;
       }
-    } catch (error) {
-      parent.__weiboGridRepliesError = true;
-    } finally {
-      parent.__weiboGridRepliesLoading = false;
-      if (isCurrent()) renderDetailComments(status, comments, detailInteractions, state, false, parent);
     }
-  }
-
-  function drainCommentReplyPreloads(status, comments, detailInteractions, state) {
-    state.replyPreloadQueue ||= [];
-    state.replyPreloadQueued ||= new Set();
-    state.replyPreloadActive ||= 0;
-    while (
-      state.replyPreloadActive < MAX_REPLY_PRELOADS
-      && state.replyPreloadQueue.length
-    ) {
-      const parent = state.replyPreloadQueue.shift();
-      state.replyPreloadQueued.delete(parent);
-      state.replyPreloadActive += 1;
-      void preloadCommentReplies(status, comments, detailInteractions, state, parent)
-        .finally(() => {
-          state.replyPreloadActive -= 1;
-          drainCommentReplyPreloads(status, comments, detailInteractions, state);
-        });
+    if (!parent.__weiboGridRepliesError) {
+      parent.__weiboGridReplyLimit = targetCount;
     }
-  }
-
-  function queueCommentReplyPreloads(status, comments, detailInteractions, state, parents) {
-    state.replyPreloadQueue ||= [];
-    state.replyPreloadQueued ||= new Set();
-    state.replyPreloadActive ||= 0;
-    for (const parent of parents) {
-      if (
-        state.replyPreloadQueued.has(parent)
-        || parent.__weiboGridRepliesLoading
-        || parent.__weiboGridRepliesLoaded
-      ) {
-        continue;
-      }
-      state.replyPreloadQueued.add(parent);
-      state.replyPreloadQueue.push(parent);
-    }
-    drainCommentReplyPreloads(status, comments, detailInteractions, state);
+    renderDetailComments(status, comments, detailInteractions, state, false, parent);
   }
 
   async function loadDetailComments(status, comments, detailInteractions, append = false) {
@@ -5406,8 +5363,6 @@
       state.commentIds.clear();
       state.maxId = "";
       state.noProgressCount = 0;
-      state.replyPreloadQueue?.splice(0);
-      state.replyPreloadQueued?.clear();
     }
 
     let addedCount = 0;
@@ -5441,9 +5396,6 @@
     state.error = "";
     state.retryAppend = false;
     renderDetailComments(status, comments, detailInteractions, state, append);
-    if (typeof queueCommentReplyPreloads === "function") {
-      queueCommentReplyPreloads(status, comments, detailInteractions, state, incomingComments);
-    }
   }
 
   let cancelPendingDetailExit = null;
@@ -5453,6 +5405,7 @@
     if (!overlay) {
       return;
     }
+    overlay.classList.remove("weibo-grid-reader__detail-overlay--enter");
 
     // User-initiated closes (Esc / overlay / close button, restoreHistory=true)
     // play a short exit transition; history-driven or programmatic closes stay
@@ -5509,18 +5462,43 @@
     overlay.remove();
     document.documentElement.classList.remove("weibo-grid-reader-detail-open");
     const focusTarget = activeDetailFocusTarget || activeDetailAnchor;
+    const openedByPointer = activeDetailOpenedByPointer;
     activeDetailSessionId += 1;
     activeDetailStatusId = "";
     activeDetailAnchor = null;
     activeDetailFocusTarget = null;
+    activeDetailOpenedByPointer = false;
 
-    if (restoreFocus && focusTarget?.isConnected && typeof focusTarget.focus === "function") {
-      window.requestAnimationFrame(() => focusTarget.focus({ preventScroll: true }));
+    if (restoreFocus && focusTarget instanceof HTMLElement) {
+      window.requestAnimationFrame(() => {
+        if (activeDetailStatusId || !focusTarget.isConnected) return;
+        if (openedByPointer && focusTarget.matches("[data-card-open]")) {
+          const listener = new AbortController();
+          const clearPointerFocus = () => {
+            focusTarget.classList.remove("weibo-grid-reader__card-header--pointer-return");
+            listener.abort();
+          };
+          focusTarget.classList.add("weibo-grid-reader__card-header--pointer-return");
+          focusTarget.addEventListener("blur", clearPointerFocus, { signal: listener.signal });
+          focusTarget.addEventListener("keydown", clearPointerFocus, { signal: listener.signal });
+          focusTarget.focus({ preventScroll: true });
+          if (document.activeElement !== focusTarget) clearPointerFocus();
+        } else {
+          focusTarget.focus({ preventScroll: true });
+        }
+      });
     }
 
     const shouldGoBack = restoreHistory && detailHistoryPushed;
     detailHistoryPushed = false;
     if (shouldGoBack) {
+      // Our own history.back() fires a popstate that would otherwise run the
+      // full refreshPage() pass. That pass re-lays-out the feed right after
+      // the overlay is removed, which is what made the close stutter.
+      suppressDetailPopstate = true;
+      window.setTimeout(() => {
+        suppressDetailPopstate = false;
+      }, 1000);
       history.back();
     }
   }
@@ -5553,77 +5531,17 @@
     }
   }
 
-  function canScrollVertically(element, distance) {
-    if (!element || !distance || element.scrollHeight <= element.clientHeight) {
-      return false;
-    }
-
-    return distance > 0
-      ? element.scrollTop + element.clientHeight < element.scrollHeight - 1
-      : element.scrollTop > 0;
-  }
-
-  function handleDetailWheel(event, dialog) {
-    if (event.defaultPrevented) {
-      return;
-    }
-
-    const origin = event.target instanceof Element ? event.target : null;
-    if (origin?.closest(".weibo-grid-reader__comment-image-preview-layer")) {
-      event.preventDefault();
-      return;
-    }
-
-    // 表情面板作为固定定位浮层被移出对话框、挂在详情遮罩下（见
-    // ensureCommentEmojiPanelHost）；遮罩上的捕获式 wheel 仍会命中它，但它不再是
-    // dialog 的后代，因此只按面板本身判定，滚轮优先滚动表情网格并消费该事件。
-    const emojiPanel = origin?.closest(".weibo-grid-reader__comment-emoji-panel");
-    if (emojiPanel) {
-      const emojiGrid = emojiPanel.querySelector(".weibo-grid-reader__comment-emoji-grid");
-      event.preventDefault();
-      if (canScrollVertically(emojiGrid, event.deltaY)) {
-        emojiGrid.scrollTop += event.deltaY;
+  function handleDetailWheel(event, overlay) {
+    for (const panel of overlay.children) {
+      const picker = panel.__weiboGridEmojiPicker;
+      if (!picker || panel.hidden || panel.contains(event.target)) {
+        continue;
       }
-      return;
-    }
-
-    for (const picker of dialog.querySelectorAll(".weibo-grid-reader__comment-emoji-picker[data-open='true']")) {
-      setCommentEmojiPickerOpen(picker, false);
-    }
-
-    let scrollTarget = origin?.closest(
-      ".weibo-grid-reader__detail-image-viewer, .weibo-grid-reader__detail-text, .weibo-grid-reader__detail-side-content, .weibo-grid-reader__detail-main, .weibo-grid-reader__detail-thumbnail-rail"
-    );
-    event.preventDefault();
-
-    if (!scrollTarget || !dialog.contains(scrollTarget)) {
-      return;
-    }
-
-    if (scrollTarget.classList.contains("weibo-grid-reader__detail-thumbnail-rail")) {
-      const scrollsVertically = scrollTarget.scrollHeight > scrollTarget.clientHeight;
-      if (scrollsVertically) {
-        scrollTarget.scrollTop += event.deltaY;
-      } else {
-        scrollTarget.scrollLeft += event.deltaX || event.deltaY;
+      if (!(event.target instanceof Element)
+        || !event.target.closest(".weibo-grid-reader__comment-image-preview-layer")) {
+        setCommentEmojiPickerOpen(picker, false);
       }
-      return;
     }
-
-    if (scrollTarget.classList.contains("weibo-grid-reader__detail-image-viewer")) {
-      const detailMain = scrollTarget.closest(".weibo-grid-reader__detail-main");
-      scrollTarget = detailMain || scrollTarget;
-    }
-
-    if (
-      !scrollTarget.classList.contains("weibo-grid-reader__detail-image-viewer")
-      && !scrollTarget.classList.contains("weibo-grid-reader__detail-side-content")
-    ) {
-      scrollTarget = scrollTarget.closest(".weibo-grid-reader__detail-main") || scrollTarget;
-    }
-
-    scrollTarget.scrollTop += event.deltaY;
-    scrollTarget.scrollLeft += event.deltaX;
   }
 
   function createDetailCommentContext(status, detailSessionId, contextKey, label) {
@@ -5668,12 +5586,7 @@
       detailSessionId,
       contextKey,
       initialized: false,
-      commentsAvailable: getNonNegativeCount(status.comments_count) > 0,
-      onVisibilityChange: null,
-      loadMoreSentinel,
-      replyPreloadQueue: [],
-      replyPreloadQueued: new Set(),
-      replyPreloadActive: 0
+      loadMoreSentinel
     };
     detailCommentStates.set(comments, state);
     panel.append(detailInteractions.interactions, heading, comments, loadMoreSentinel);
@@ -5736,7 +5649,7 @@
     return { element: switcher, setSelected };
   }
 
-  function openDetail(status, anchor = null) {
+  function openDetail(status, anchor = null, openedByPointer = false) {
     setHoveredReaderCard(null);
     const statusId = getStatusId(status);
     if (!statusId) {
@@ -5748,6 +5661,7 @@
     activeDetailStatusId = statusId;
     const detailSessionId = ++activeDetailSessionId;
     activeDetailAnchor = anchor;
+    activeDetailOpenedByPointer = openedByPointer;
     const originalStatus = getOriginalStatus(status);
     const repostStatus = status.retweeted_status && typeof status.retweeted_status === "object"
       ? (originalStatus === status ? status.retweeted_status : originalStatus)
@@ -5809,15 +5723,6 @@
     const sideContent = document.createElement("div");
     sideContent.className = "weibo-grid-reader__detail-side-content";
     sideContent.append(...commentContexts.map((context) => context.panel));
-    const syncCommentSideVisibility = () => {
-      side.hidden = false;
-      dialog.classList.remove("weibo-grid-reader__detail-dialog--no-comments");
-      repositionActiveDetail();
-    };
-    commentContexts.forEach((context) => {
-      context.state.onVisibilityChange = syncCommentSideVisibility;
-    });
-    syncCommentSideVisibility();
     const commentScrollPositions = new Map();
     let activeCommentContextKey = "current";
     let selectCommentContext = () => {};
@@ -5873,10 +5778,22 @@
       }
     });
     overlay.addEventListener("wheel", (event) => {
-      handleDetailWheel(event, dialog);
-    }, { capture: true, passive: false });
+      handleDetailWheel(event, overlay);
+    }, { passive: true });
     document.documentElement.append(overlay);
     document.documentElement.classList.add("weibo-grid-reader-detail-open");
+    // Measure and place the dialog synchronously after mounting so the first
+    // painted frame is already at the final position; the enter transition
+    // then plays from there instead of revealing an unpositioned dialog.
+    positionDetailDialog(dialog);
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      overlay.classList.add("weibo-grid-reader__detail-overlay--enter");
+      // Drop the class once the dialog lands so the filled transform does not
+      // linger as a containing block for fixed-position children.
+      dialog.addEventListener("animationend", () => {
+        overlay.classList.remove("weibo-grid-reader__detail-overlay--enter");
+      }, { once: true });
+    }
     const currentFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const fallbackFocus = anchor instanceof HTMLElement
       ? (anchor.querySelector("[data-card-open]") || anchor)
@@ -5884,6 +5801,7 @@
     activeDetailFocusTarget = currentFocus
       && currentFocus !== document.body
       && currentFocus !== document.documentElement
+      && (!openedByPointer || anchor?.contains(currentFocus))
       ? currentFocus
       : fallbackFocus;
     overlay.addEventListener("keydown", (event) => {
@@ -5927,9 +5845,20 @@
       state.loadMoreObserver.observe(state.loadMoreSentinel);
     });
     window.requestAnimationFrame(() => {
+      if (!dialog.isConnected || detailSessionId !== activeDetailSessionId) return;
       window.scrollTo(scrollPosition.left, scrollPosition.top);
       positionDetailDialog(dialog);
       dialog.focus({ preventScroll: true });
+      window.requestAnimationFrame(() => {
+        if (!dialog.isConnected || detailSessionId !== activeDetailSessionId) return;
+        void hydrateDetailLongText(status, primaryPost);
+        if (repostPost) {
+          void hydrateDetailLongText(repostStatus, repostPost);
+        }
+        if (activeCommentContextKey === commentContexts[0].key) {
+          initializeCommentContext(commentContexts[0]);
+        }
+      });
     });
 
     try {
@@ -5939,11 +5868,6 @@
       detailHistoryPushed = false;
     }
 
-    void hydrateDetailLongText(status, primaryPost);
-    if (repostPost) {
-      void hydrateDetailLongText(repostStatus, repostPost);
-    }
-    initializeCommentContext(commentContexts[0]);
   }
 
   function renderStatuses(statuses) {
@@ -6889,6 +6813,10 @@
     window.addEventListener("popstate", () => {
       if (activeDetailStatusId) {
         closeDetail(false);
+      }
+      if (suppressDetailPopstate) {
+        suppressDetailPopstate = false;
+        return;
       }
       refreshPage();
     });

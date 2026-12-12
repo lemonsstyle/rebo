@@ -522,6 +522,8 @@ html.weibo-grid-reader-image-preview-open {
   background: rgb(17 20 24 / 17%);
   display: block;
   inset: 0;
+  overflow: hidden;
+  overscroll-behavior: contain;
   padding: 0;
   position: fixed;
   z-index: 2147483002;
@@ -548,8 +550,10 @@ html.weibo-grid-reader-image-preview-open {
   grid-template-columns: minmax(0, 1fr) var(--weibo-grid-detail-side-width);
   height: min(var(--weibo-grid-detail-height), calc(100vh - 28px));
   overflow: hidden;
+  overscroll-behavior: contain;
   position: fixed;
   width: min(var(--weibo-grid-detail-width), calc(100vw - 28px));
+  will-change: opacity, transform;
 }
 
 .weibo-grid-reader__detail-dialog[data-weibo-grid-density-columns="2"] {
@@ -565,6 +569,15 @@ html.weibo-grid-reader-image-preview-open {
   --weibo-grid-detail-text-short-height: 400px;
   --weibo-grid-detail-text-short-width: 560px;
   --weibo-grid-detail-width: 960px;
+}
+
+.weibo-grid-reader__detail-dialog:focus {
+  outline: none;
+}
+
+.weibo-grid-reader__detail-main:focus:not(:focus-visible),
+.weibo-grid-reader__detail-side-content:focus:not(:focus-visible) {
+  outline: none;
 }
 
 .weibo-grid-reader__detail-dialog[data-weibo-grid-density-columns="4"] {
@@ -2113,6 +2126,7 @@ html.weibo-grid-reader-image-preview-open {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 14px;
 }
 
@@ -2964,14 +2978,18 @@ html.weibo-grid-reader-theme-dark .weibo-grid-reader__load-status[data-state="er
 }
 
 .weibo-grid-reader__card:focus-visible {
-  outline: 3px solid rgb(0 122 255 / 38%);
+  outline: 1px solid rgb(0 122 255 / 45%);
   outline-offset: 3px;
 }
 
 .weibo-grid-reader__card-header:focus-visible {
-  outline: 3px solid rgb(0 122 255 / 38%);
+  outline: 1px solid rgb(0 122 255 / 45%);
   outline-offset: 3px;
   border-radius: 6px;
+}
+
+.weibo-grid-reader__card-header--pointer-return:focus {
+  outline: none;
 }
 
 .weibo-grid-reader__avatar {
@@ -3136,28 +3154,40 @@ html.weibo-grid-reader-theme-dark .weibo-grid-reader__load-status[data-state="er
 }
 
 .weibo-grid-reader__detail-overlay {
-  animation: weibo-grid-reader-overlay-in var(--weibo-duration-medium) var(--weibo-motion-ease) backwards;
   background: rgb(23 23 25 / 28%);
-  backdrop-filter: blur(10px) saturate(120%);
 }
 
 .weibo-grid-reader__detail-dialog {
-  animation: weibo-grid-reader-detail-in var(--weibo-duration-slow) var(--weibo-motion-ease) backwards;
-  background: rgb(255 255 255 / 96%);
+  background: #fff;
   border-color: rgb(60 60 67 / 12%);
   border-radius: 20px;
   box-shadow: 0 24px 64px rgb(0 0 0 / 18%), 0 2px 8px rgb(0 0 0 / 7%);
+}
+
+.weibo-grid-reader__detail-overlay:not(.weibo-grid-reader__detail-overlay--closing) .weibo-grid-reader__detail-author {
+  animation: weibo-grid-reader-detail-in 120ms ease-out backwards;
+}
+
+/* Enter transition: the overlay fades in while the dialog lifts and settles.
+   openDetail adds the class only after positioning the dialog, so the first
+   painted frame already sits at its final spot instead of jumping there. */
+.weibo-grid-reader__detail-overlay--enter {
+  animation: weibo-grid-reader-overlay-in var(--weibo-duration-fast) var(--weibo-motion-ease) both;
+}
+
+.weibo-grid-reader__detail-overlay--enter .weibo-grid-reader__detail-dialog {
+  animation: weibo-grid-reader-dialog-in var(--weibo-duration-medium) var(--weibo-motion-ease) both;
 }
 
 /* Exit transition: reverse of the enter motion, ~220ms. Applied by closeDetail
    only for user-initiated closes; reduced-motion skips it in JS and CSS. */
 .weibo-grid-reader__detail-overlay--closing {
   animation: weibo-grid-reader-overlay-out var(--weibo-duration-medium) var(--weibo-motion-ease) both;
-  pointer-events: none;
 }
 
 .weibo-grid-reader__detail-overlay--closing .weibo-grid-reader__detail-dialog {
   animation: weibo-grid-reader-detail-out var(--weibo-duration-medium) var(--weibo-motion-ease) both;
+  pointer-events: none;
 }
 
 .weibo-grid-reader__detail-main {
@@ -3392,7 +3422,7 @@ html.weibo-grid-reader-theme-dark .weibo-grid-reader__detail-overlay {
 }
 
 html.weibo-grid-reader-theme-dark .weibo-grid-reader__detail-dialog {
-  background: rgb(28 28 30 / 97%);
+  background: #1c1c1e;
   border-color: rgb(255 255 255 / 12%);
   box-shadow: 0 28px 72px rgb(0 0 0 / 50%);
 }
@@ -3561,14 +3591,19 @@ html.weibo-grid-reader-theme-dark .weibo-grid-reader__comment-inline-reply-foote
   to { opacity: 1; }
 }
 
-@keyframes weibo-grid-reader-detail-in {
-  from { opacity: 0; transform: translateY(12px) scale(.985); }
+@keyframes weibo-grid-reader-dialog-in {
+  from { opacity: 0; transform: translateY(12px) scale(.975); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @keyframes weibo-grid-reader-overlay-out {
   from { opacity: 1; }
   to { opacity: 0; }
+}
+
+@keyframes weibo-grid-reader-detail-in {
+  from { opacity: .45; }
+  to { opacity: 1; }
 }
 
 @keyframes weibo-grid-reader-detail-out {
@@ -3584,8 +3619,11 @@ html.weibo-grid-reader-theme-dark .weibo-grid-reader__comment-inline-reply-foote
 @media (prefers-reduced-motion: reduce) {
   .weibo-grid-reader__detail-overlay,
   .weibo-grid-reader__detail-dialog,
+  .weibo-grid-reader__detail-overlay--enter,
+  .weibo-grid-reader__detail-overlay--enter .weibo-grid-reader__detail-dialog,
   .weibo-grid-reader__detail-overlay--closing,
   .weibo-grid-reader__detail-overlay--closing .weibo-grid-reader__detail-dialog,
+  .weibo-grid-reader__detail-overlay:not(.weibo-grid-reader__detail-overlay--closing) .weibo-grid-reader__detail-author,
   .weibo-grid-reader__comment-emoji-panel:not([hidden]) {
     animation: none;
   }
