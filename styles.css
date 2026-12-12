@@ -785,7 +785,6 @@ html.weibo-grid-reader-image-preview-open {
   max-width: 100%;
   min-height: 260px;
   overflow: hidden;
-  overscroll-behavior: contain;
   width: 100%;
 }
 
@@ -820,7 +819,7 @@ html.weibo-grid-reader-image-preview-open {
   min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
-  overscroll-behavior: contain;
+  overscroll-behavior-x: contain;
   padding: 8px;
   scrollbar-width: none;
   width: 100%;
@@ -3056,6 +3055,11 @@ html.weibo-grid-reader-theme-dark .weibo-grid-reader__load-status[data-state="er
   border-radius: 14px;
 }
 
+/* 详情媒体区与正文同为浅色背景时容易糊在一起，用一圈细描边明确图片边界。 */
+.weibo-grid-reader__detail-image-viewer {
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 8%);
+}
+
 .weibo-grid-reader__image {
   transition: transform var(--weibo-duration-medium) var(--weibo-motion-ease);
 }
@@ -3404,6 +3408,10 @@ html.weibo-grid-reader-theme-dark .weibo-grid-reader__detail-image-viewer,
 html.weibo-grid-reader-theme-dark .weibo-grid-reader__detail-thumbnail,
 html.weibo-grid-reader-theme-dark .weibo-grid-reader__comment-avatar {
   background: #3a3a3c;
+}
+
+html.weibo-grid-reader-theme-dark .weibo-grid-reader__detail-image-viewer {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 12%);
 }
 
 html.weibo-grid-reader-theme-dark .weibo-grid-reader__card-action:hover:not(:disabled),

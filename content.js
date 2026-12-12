@@ -3790,6 +3790,13 @@
       if (event.ctrlKey || event.deltaX || !event.deltaY || rail.scrollWidth <= rail.clientWidth) {
         return;
       }
+      const maxScrollLeft = rail.scrollWidth - rail.clientWidth;
+      const atEdge = event.deltaY > 0
+        ? rail.scrollLeft >= maxScrollLeft - 1
+        : rail.scrollLeft <= 1;
+      if (atEdge) {
+        return;
+      }
       event.preventDefault();
       rail.scrollLeft += event.deltaY;
     }, { passive: false });
